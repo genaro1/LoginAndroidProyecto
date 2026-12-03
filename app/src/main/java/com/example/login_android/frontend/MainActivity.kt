@@ -15,7 +15,7 @@ import androidx.core.view.WindowInsetsCompat
 import com.example.login_android.backend.Login
 import com.example.login_android.backend.Usuario
 import kotlin.concurrent.thread
-
+import android.app.AlertDialog
 class MainActivity : Activity() {
 
     // Estilos
@@ -61,7 +61,11 @@ class MainActivity : Activity() {
                 tarea({
                     login.entrar(nombre, contrasena)
                 }) { cuenta ->
-                    mostrarInicio(cuenta)
+                    if (cuenta.admin) {
+                        mostrarAdministrador()
+                    } else {
+                        mostrarInicio(cuenta)
+                    }
                 }
             }
         }
@@ -117,6 +121,93 @@ class MainActivity : Activity() {
     }
 
     // Ejecuta las consultas.
+
+    // Consulta las cuentas normales y muestra sus opciones.
+    private fun mostrarAdministrador() {
+        tarea({
+            login.listarUsuarios()
+        }) { usuarios ->
+            val panel = crearPanel(
+                "Administración",
+                "Consulta, modifica o elimina usuarios."
+            )
+
+            boton(panel, "Cerrar sesión") {
+                login.cerrarSesion()
+                mostrarLogin()
+            }
+
+            if (usuarios.isEmpty()) {
+                texto(panel, "Todavía no hay usuarios registrados.")
+            }
+
+            usuarios.forEach { cuenta ->
+                texto(panel, "Usuario: ${cuenta.nombre}")
+
+                boton(panel, "Modificar") {
+                    mostrarEdicion(cuenta)
+                }
+
+                boton(panel, "Eliminar") {
+                    confirmarEliminacion(cuenta)
+                }
+            }
+        }
+    }
+
+    // Permite cambiar el nombre de usuario y su contraseña.
+    private fun mostrarEdicion(cuenta: Usuario) {
+        val panel = crearPanel(
+            "Modificar usuario",
+            "Deja la contraseña vacía para conservar la actual."
+        )
+
+        val usuario = campo(panel, "Usuario").apply {
+            setText(cuenta.nombre)
+        }
+
+        val clave = campo(panel, "Nueva contraseña", true)
+
+        boton(panel, "Guardar cambios") {
+            val nombre = usuario.text.toString()
+            val contrasena = clave.text.toString()
+
+            tarea({
+                login.modificarUsuario(
+                    cuenta.id,
+                    nombre,
+                    contrasena
+                )
+            }) {
+                aviso("Cambios guardados.")
+                mostrarAdministrador()
+            }
+        }
+
+        boton(panel, "Cancelar") {
+            mostrarAdministrador()
+        }
+    }
+
+    // Solicita confirmación antes de eliminar una cuenta.
+    private fun confirmarEliminacion(cuenta: Usuario) {
+        AlertDialog.Builder(this)
+            .setTitle("Eliminar usuario")
+            .setMessage(
+                "¿Eliminar la cuenta de ${cuenta.nombre}?"
+            )
+            .setNegativeButton("Cancelar", null)
+            .setPositiveButton("Eliminar") { _, _ ->
+                tarea({
+                    login.eliminarUsuario(cuenta.id)
+                }) {
+                    aviso("Usuario eliminado.")
+                    mostrarAdministrador()
+                }
+            }
+            .show()
+    }
+
     private fun <T> tarea(
         accion: () -> T,
         terminado: (T) -> Unit
